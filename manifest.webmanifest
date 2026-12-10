@@ -1,0 +1,16 @@
+{
+  "name": "Kurzhantel-Übungen",
+  "short_name": "Kurzhantel",
+  "description": "65 Kurzhantel-Übungen mit Animation und Videos, Trainingsplan, Verlauf und Rezepten für Muskelaufbau.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e2e4e0",
+  "theme_color": "#e2e4e0",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
