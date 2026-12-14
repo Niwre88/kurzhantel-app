@@ -771,6 +771,27 @@ details.hintup ul { color: var(--text); }
 .sg > summary { font-size: 21px; color: var(--text); }
 .sx[open] > summary { background: var(--mark); }
 
+/* PC und breite Fenster: Menü als senkrechte Leiste ganz links mit Symbolen, daneben die Übungsliste (nur unter „Übungen“) */
+.mainnav .ni { display: none; }
+@media (min-width: 821px) and (min-height: 521px) {
+  .app { grid-template-columns: 472px 1fr; }
+  .app.tool { grid-template-columns: 102px 1fr; }
+  .side { display: grid; grid-template-columns: 102px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
+  .app.tool .side { grid-template-columns: 102px; background: var(--nav); }
+  .mainnav { grid-column: 1; grid-row: 1 / -1; display: flex; flex-direction: column; gap: 4px; padding: 14px 8px; }
+  .mainnav button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 11px 2px 10px; font-size: 14.5px; line-height: 1.15; }
+  .mainnav .ni { display: block; width: 26px; height: 26px; }
+  .mainnav button[aria-current="page"] { background: rgba(255, 255, 255, .07); box-shadow: inset 4px 0 0 var(--signal); }
+  .mainnav button[aria-current="page"] .ni { color: var(--signal); }
+  .filters, #count, #list { grid-column: 2; min-width: 0; }
+  #list { min-height: 0; }
+}
+@media (min-width: 821px) and (max-width: 1100px) and (min-height: 521px) { .app { grid-template-columns: 422px 1fr; } }
+/* Tastenkürzel im Training und Versionszeile */
+.keys { margin: 18px 0 0; }
+kbd { display: inline-block; padding: 0 6px; font: 600 12.5px/1.6 var(--font-text); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--panel); color: var(--text); }
+.appver { margin: 18px 0 0; text-align: center; }
+
 @media (prefers-reduced-motion: reduce) { .fr { animation: none !important; } }
 </style>
 <meta name="robots" content="noindex, nofollow">
@@ -1552,7 +1573,34 @@ if (!Array.isArray(db.recipeFav)) db.recipeFav = [];
 const MEAL0 = () => ({ items: [], tick: {} });
 const mealOk = (m) => m && Array.isArray(m.items) && m.tick && typeof m.tick === "object";
 if (!mealOk(db.meal)) db.meal = MEAL0();
-const saveDb = () => store.set(DB_KEY, JSON.stringify(db));
+/* PC-Programm (Tauri): Sicherungen schreibt das Programm als Datei nach „Dokumente\Kurzhantel\Sicherungen“ (lib.rs).
+   Kurz nach jeder Änderung wird die Datei des Tages „auto-Jahr-Monat-Tag.json“ überschrieben, das Programm behält
+   die letzten 14 Tage. Im Browser und auf dem Handy gibt es das nicht, dort bleibt die Erinnerung ans Sichern. */
+const DESKTOP = "__TAURI_INTERNALS__" in window;
+const pc = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+const BACKUP_DIR = "Dokumente\\Kurzhantel\\Sicherungen";
+const autoBk = { at: +store.get("kh.autoAt") || 0, err: "", timer: 0 };
+const dayStamp = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function backupJson() {
+  const { backupLater, iosHintOff, ...keep } = db;
+  return JSON.stringify({ app: "kurzhantel", ...keep, backupAt: Date.now() }, null, 1);
+}
+async function autoBackup() {
+  autoBk.timer = 0;
+  if (!db.history.length && !db.routines.length && !db.body.w.length) return;
+  const hadErr = !!autoBk.err;
+  try {
+    await pc("backup_save", { name: `auto-${dayStamp()}.json`, data: backupJson() });
+    autoBk.at = Date.now(); autoBk.err = "";
+    store.set("kh.autoAt", String(autoBk.at));
+  } catch (e) { autoBk.err = String(e || "unbekannter Fehler"); }
+  /* Hinweis auf „Heute“ und „Plan“ nur neu zeichnen, wenn sich am Fehlerstand etwas ändert */
+  if (hadErr !== !!autoBk.err && (tool.mode === "heute" || tool.mode === "plan")) renderTool();
+}
+const saveDb = () => {
+  store.set(DB_KEY, JSON.stringify(db));
+  if (DESKTOP) { clearTimeout(autoBk.timer); autoBk.timer = setTimeout(autoBackup, 2000); }
+};
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const exOf = (n) => EX.find((e) => e.n === n);
 const TIMED = new Set(["Suitcase Carry", "Farmer's Walk"]);
@@ -1598,9 +1646,23 @@ const lastSession = (n, skip) => {
 };
 
 /* ---------- Menü und Ansichten ---------- */
+/* Symbole für die senkrechte Menüleiste am PC (Strichzeichnungen, keine Schrift aus dem Netz) */
+const NAV_ICON = {
+  heute: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  ex: '<path d="M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12"/>',
+  plan: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M9 10h6M9 14h6M9 18h3"/>',
+  verlauf: '<path d="M4 3v17h17M8 15l4-5 3 3 5-6"/>',
+  ideen: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>',
+  essen: '<path d="M7 3v18M4.5 3v5a2.5 2.5 0 0 0 5 0V3M17 21V3c-2 1-3.5 4-3.5 8h3.5"/>',
+};
+const navIcon = (k) => `<svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_ICON[k]}</svg>`;
+const stampText = (ts) => `${dateText(ts)}, ${new Date(ts).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr`;
+/* Version: Stand = Tag des Bauens (build.js), dazu im PC-Programm dessen Versionsnummer */
+const APP_STAND = "14.12.2026";
+let appVer = "";
 function renderNav() {
   const cur = NAV_OF[tool.mode];
-  const html = (short) => NAV.map(([k, t, s]) => `<button data-nav="${k}" ${k === cur ? 'aria-current="page"' : ""}>${short ? s : t}</button>`).join("");
+  const html = (short) => NAV.map(([k, t, s]) => `<button data-nav="${k}" ${k === cur ? 'aria-current="page"' : ""}>${short ? s : `${navIcon(k)}<span>${t}</span>`}</button>`).join("");
   $("mainnav").innerHTML = html(false);
   $("bottomnav").innerHTML = html(true);
   renderRunBar();
@@ -1707,6 +1769,8 @@ const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform 
 const STANDALONE = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
 const iosHint = () => IOS && !STANDALONE && !db.iosHintOff;
 function backupDue() {
+  /* das PC-Programm sichert von selbst; erinnert wird nur, wenn das nicht klappt */
+  if (DESKTOP && !autoBk.err) return false;
   if (!db.history.length || (db.backupLater || 0) > Date.now()) return false;
   const last = db.backupAt || 0, starts = db.history.map((h) => h.start);
   if (Math.max(...starts) <= last) return false;
@@ -1823,9 +1887,12 @@ function viewPlan() {
     ${gearCard()}
     <div class="tcard"><h3>Daten sichern</h3>
       <p class="small muted">Plan und Verlauf liegen nur auf diesem Gerät. Zwischen Handy und PC gleichen sie sich nicht ab.</p>
-      <p class="small" style="margin:0 0 10px"><b>Letzte Sicherung:</b> ${db.backupAt ? esc(dateText(db.backupAt)) : "noch keine"}</p>
+      ${DESKTOP ? `<p class="small" style="margin:0 0 10px">Das Programm sichert deine Daten jeden Tag von selbst in den Ordner „${BACKUP_DIR}“ und behält die letzten 14 Tage.<br><b>Letzte automatische Sicherung:</b> ${autoBk.at ? esc(stampText(autoBk.at)) : "noch keine"}</p>
+      ${autoBk.err ? `<p class="small" style="margin:0 0 10px;color:var(--bad)">Die automatische Sicherung hat nicht geklappt (${esc(autoBk.err)}). Bitte speichere von Hand.</p>` : ""}`
+      : `<p class="small" style="margin:0 0 10px"><b>Letzte Sicherung:</b> ${db.backupAt ? esc(dateText(db.backupAt)) : "noch keine"}</p>`}
       ${IOS && !STANDALONE ? `<p class="small" style="margin:0 0 10px">Auf dem iPhone: Leg die App am besten auf den Home-Bildschirm. Sonst kann Safari die Daten löschen, wenn du die Seite etwa eine Woche nicht öffnest. Die App dort hat einen eigenen Speicher: erst hier sichern, dann dort laden.</p>` : ""}
-      <div class="btns"><button class="btn sm" data-act="export">Sicherung speichern</button><button class="btn sm" data-act="import">Sicherung laden</button><input type="file" id="importFile" accept="application/json,.json" hidden></div></div>`;
+      <div class="btns">${DESKTOP ? '<button class="btn sm" data-act="backupFolder">Sicherungsordner öffnen</button>' : ""}<button class="btn sm" data-act="export">Sicherung speichern</button><button class="btn sm" data-act="import">Sicherung laden</button><input type="file" id="importFile" accept="application/json,.json" hidden></div></div>
+    <p class="small muted appver">Kurzhantel${appVer ? " " + esc(appVer) : ""} · Stand ${APP_STAND}</p>`;
 }
 function bodyCard() {
   const w = db.body.w, last = w[w.length - 1], first = w[0], hm = num(db.body.h) / 100;
@@ -1924,8 +1991,7 @@ const stepQty = (s, por) => s.replace(/\{(\d+(?:[.,]\d+)?) (ml|g|EL|TL)\}/g, (m,
 });
 const ckSearch = (q) => "https://www.chefkoch.de/rs/s0/" + encodeURIComponent(q).replace(/%20/g, "+") + "/Rezepte.html";
 const EXT = ' target="_blank" rel="noopener noreferrer"';
-/* Im PC-Programm (Tauri) gibt es kein Bring!: Bring! liest Rezepte nur von öffentlichen Webseiten */
-const DESKTOP = "__TAURI_INTERNALS__" in window;
+/* Im PC-Programm (DESKTOP) gibt es kein Bring!: Bring! liest Rezepte nur von öffentlichen Webseiten */
 const R_FLAGS = [["schnell", "Bis 15 Minuten"], ["fisch", "Fisch"], ["vegetarisch", "Vegetarisch"], ["vorkochen", "Zum Vorkochen"], ["fav", "★ Favoriten"]];
 function recipeShown(r) {
   if (tool.rcat !== "alle" && r.c !== tool.rcat) return false;
@@ -2258,7 +2324,8 @@ function viewRun() {
   return `<div class="runhead"><div><h2>${esc(a.name)}</h2><span id="runClock" aria-label="Trainingszeit">${clockUnit(Date.now() - a.start)}</span><span id="runStats"></span></div><button class="btn pri" data-act="finish">Beenden</button></div>
     <div id="restBar"></div>${items}${gearList()}
     <div class="btns" style="margin-bottom:20px"><button class="btn" data-act="runAddEx">＋ Übung hinzufügen</button></div>
-    <div class="btns"><button class="btn sm dng" data-act="discard">Training verwerfen</button></div>`;
+    <div class="btns"><button class="btn sm dng" data-act="discard">Training verwerfen</button></div>
+    ${matchMedia("(pointer: fine)").matches ? `<p class="small muted keys"><b>Tastatur:</b> <kbd>Leertaste</kbd> nächster Satz erledigt · <kbd>Enter</kbd> im Feld: dieser Satz erledigt · <kbd>+</kbd> <kbd>−</kbd> Pause 15 s länger oder kürzer · <kbd>Esc</kbd> Pause überspringen</p>` : ""}`;
 }
 /* Bewegte Figur und Tipps zur Ausführung neben den Sätzen. Aufgeklappt ist von selbst nur die Übung, die gerade dran ist,
    und das nur auf breiten Bildschirmen; was du selbst auf- oder zuklappst, bleibt so (tool.how, je Übung). */
@@ -2874,6 +2941,7 @@ function onToolClick(ev) {
     case "adopt": { const p = PROGRAMS.find((x) => x.id === b.dataset.id), f = uniqueFolder(p.name); p.plan.forEach((day) => adoptDay(p, day, f)); saveDb(); setMode("plan"); toast(`„${f}“ mit ${p.plan.length} Tagen ist jetzt in deinem Plan.`); return; }
     case "adoptDay": { const p = PROGRAMS.find((x) => x.id === b.dataset.id); adoptDay(p, p.plan[+b.dataset.d], p.focus === "einzel" ? "" : p.name); saveDb(); setMode("plan"); toast("Der Tag ist jetzt in deinem Plan."); return; }
     case "export": exportData(); return;
+    case "backupFolder": pc("backup_open").catch((e) => notice(`Der Ordner ließ sich nicht öffnen: ${e}`)); return;
     case "backupLater": db.backupLater = Date.now() + 7 * 864e5; saveDb(); renderTool(); return;
     case "iosHintOff": db.iosHintOff = true; saveDb(); renderTool(); return;
     case "import": $("importFile").click(); return;
@@ -2917,10 +2985,17 @@ function onToolInput(ev) {
   }
 }
 async function exportData() {
-  const d = new Date(), name = `kurzhantel-daten-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.json`;
-  const { backupLater, iosHintOff, ...keep } = db;
-  const data = JSON.stringify({ app: "kurzhantel", ...keep, backupAt: Date.now() }, null, 1);
+  const d = new Date(), name = `kurzhantel-daten-${dayStamp(d)}.json`;
+  const data = backupJson();
   const saved = () => { db.backupAt = Date.now(); db.backupLater = 0; saveDb(); if (tool.mode === "heute" || tool.mode === "plan") renderTool(); };
+  /* PC-Programm: Datei mit Uhrzeit im Namen direkt in den Sicherungsordner, damit keine frühere Sicherung überschrieben wird */
+  if (DESKTOP) {
+    const pcName = `kurzhantel-daten-${dayStamp(d)}_${String(d.getHours()).padStart(2, "0")}-${String(d.getMinutes()).padStart(2, "0")}.json`;
+    try { await pc("backup_save", { name: pcName, data }); } catch (e) { notice(`Die Sicherung hat nicht geklappt: ${e}`); return; }
+    saved();
+    notice(`Die Sicherung „${pcName}“ liegt im Ordner „${BACKUP_DIR}“.`);
+    return;
+  }
   /* iPhone: über „Teilen“ lässt sich die Datei direkt „In Dateien sichern“; Herunterladen klappt dort nicht in jeder Ansicht */
   if (IOS && navigator.canShare && navigator.share) {
     try {
@@ -2958,6 +3033,30 @@ function goNav(k) {
   tool.returnTo = null;
   setMode(k);
 }
+/* Tastatur im laufenden Training (vor allem am PC): Leertaste hakt den nächsten offenen Satz ab, Enter in einem
+   Gewichts- oder Wiederholungsfeld hakt diesen Satz ab, + und − ändern die Pause um 15 Sekunden, Esc überspringt sie.
+   Die Leertaste gilt immer, auch wenn ein Knopf den Fokus hat: sonst würde sie den zuletzt angeklickten Haken wieder lösen. */
+function runKey(ev) {
+  if (tool.mode !== "run" || !db.active || $("sheet").classList.contains("on") || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+  const t = ev.target, inField = t.matches && t.matches("input, textarea, select");
+  const press = (sel) => { const b = document.querySelector(sel); if (!b) return false; ev.preventDefault(); b.click(); return true; };
+  if (ev.key === "Enter" && t.matches && t.matches("input[data-rf2]")) {
+    const tick = document.querySelector(`.tick[data-i="${t.dataset.i}"][data-s="${t.dataset.s}"]`);
+    if (tick && tick.getAttribute("aria-pressed") !== "true") { ev.preventDefault(); t.blur(); tick.click(); showCur(); }
+    return;
+  }
+  if (inField) return;
+  if (ev.key === " ") {
+    ev.preventDefault();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    if (press(".setrow.run.cur .tick")) showCur(); else toast("Alle Sätze erledigt");
+  }
+  else if (ev.key === "+") press('#restBar [data-act="restAdd"][data-d="15"]');
+  else if (ev.key === "-") press('#restBar [data-act="restAdd"][data-d="-15"]');
+  else if (ev.key === "Escape") press('#restBar [data-act="restSkip"]');
+}
+/* den Satz, der jetzt dran ist, ins Bild holen */
+function showCur() { const r = document.querySelector(".setrow.run.cur"); if (r) r.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
 function initTrain() {
   $("mainnav").onclick = onToolClick;
   $("bottomnav").onclick = onToolClick;
@@ -2965,7 +3064,7 @@ function initTrain() {
   $("tool").oninput = onToolInput;
   $("tool").onchange = (ev) => { if (ev.target.id === "importFile" && ev.target.files[0]) importData(ev.target.files[0]); else onToolInput(ev); };
   $("sheet").onclick = (ev) => { if (ev.target.id === "sheet") { closeSheet(); return; } onToolClick(ev); };
-  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && $("sheet").classList.contains("on")) closeSheet(); });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && $("sheet").classList.contains("on")) closeSheet(); else runKey(ev); });
   const showTip = (ev) => { const t = ev.target.closest && ev.target.closest("[data-tip]"); const el = t && $(t.dataset.for || "wkTip"); if (el) el.textContent = t.dataset.tip; };
   $("tool").onmouseover = showTip;
   $("detail").onmouseover = showTip;
@@ -2977,6 +3076,10 @@ function initTrain() {
   if (navigator.storage && navigator.storage.persist) { try { navigator.storage.persist(); } catch {} }
   let h = ""; try { h = decodeURIComponent(location.hash.slice(1)); } catch {}
   renderNav();
+  if (DESKTOP) {
+    autoBackup();
+    pc("app_version").then((v) => { appVer = String(v); if (tool.mode === "plan") renderTool(); }).catch(() => {});
+  }
   if (MODE_OF[h]) setMode(MODE_OF[h], false);
   else if (!h) { setMode("heute", false); try { history.replaceState({ t: "heute" }, "", location.pathname + location.search); } catch {} }
 }
