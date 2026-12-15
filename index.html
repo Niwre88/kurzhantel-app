@@ -827,6 +827,9 @@ kbd { display: inline-block; padding: 0 6px; font: 600 12.5px/1.6 var(--font-tex
   #runBar { bottom: calc(57px + env(safe-area-inset-bottom)); }
   body.running { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
 }
+/* Installations-Anleitung: weitere Geräte zum Aufklappen */
+.morehelp { margin: 2px 0 10px; }
+.morehelp summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 
 @media (prefers-reduced-motion: reduce) { .fr { animation: none !important; } }
 </style>
@@ -1858,6 +1861,41 @@ function recentRecords(days) {
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const STANDALONE = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
 const iosHint = () => IOS && !STANDALONE && !db.iosHintOff;
+/* Anleitung „Als App installieren“: passend zu Gerät und Browser, die anderen zum Aufklappen */
+const ANDROID = /Android/.test(navigator.userAgent);
+const IOS_CHROME = IOS && /CriOS/.test(navigator.userAgent);
+const IOS_BROWSER = IOS_CHROME ? "Chrome" : "Safari";
+const INSTALL = {
+  android: ["Android-Handy mit Chrome", [
+    "Oben rechts auf die drei Punkte ⋮ tippen.",
+    "„Zum Startbildschirm hinzufügen“ tippen. Bei manchen Handys heißt es „App installieren“.",
+    "Mit „Installieren“ bestätigen. Das Symbol liegt dann auf dem Startbildschirm, manchmal erst in der App-Übersicht.",
+  ]],
+  iossafari: ["iPhone mit Safari", [
+    "Unten auf das Teilen-Symbol tippen: das Quadrat mit dem Pfeil nach oben. Bei neueren iPhones zuerst auf „…“ tippen.",
+    "„Zum Home-Bildschirm“ wählen. Falls es fehlt, nach unten wischen oder unter „Mehr“ schauen.",
+    "Oben rechts auf „Hinzufügen“ tippen.",
+  ]],
+  ioschrome: ["iPhone mit Chrome", [
+    "Oben rechts in der Adressleiste auf das Teilen-Symbol tippen: das Quadrat mit dem Pfeil nach oben.",
+    "„Zum Home-Bildschirm“ wählen. Falls es fehlt, nach unten wischen oder unter „Mehr“ schauen.",
+    "Oben rechts auf „Hinzufügen“ tippen.",
+  ]],
+  pc: ["PC mit Chrome oder Edge", [
+    "In der Adressleiste rechts auf das Symbol „App installieren“ klicken (Bildschirm mit Pfeil).",
+    "Falls es fehlt: im Menü oben rechts (⋮ oder …) nach „Installieren“ oder „Als App installieren“ suchen.",
+    "Mit „Installieren“ bestätigen.",
+  ]],
+};
+const installMine = () => (IOS ? (IOS_CHROME ? "ioschrome" : "iossafari") : ANDROID ? "android" : "pc");
+const stepsHtml = (steps) => `<ol class="small howto">${steps.map((x) => `<li>${x}</li>`).join("")}</ol>`;
+function installGuide() {
+  const mine = installMine(), [title, steps] = INSTALL[mine];
+  const others = Object.keys(INSTALL).filter((k) => k !== mine)
+    .map((k) => `<p class="small" style="margin:8px 0 4px"><b>${INSTALL[k][0]}</b></p>${stepsHtml(INSTALL[k][1])}`).join("");
+  return `<p class="small" style="margin:0 0 4px"><b>So geht's auf deinem ${title}:</b></p>${stepsHtml(steps)}
+    <details class="morehelp"><summary class="small">Anleitung für andere Handys und Browser</summary>${others}</details>`;
+}
 function backupDue() {
   /* das PC-Programm sichert von selbst; erinnert wird nur, wenn das nicht klappt */
   if (DESKTOP && !autoBk.err) return false;
@@ -1879,9 +1917,9 @@ function iosCard() {
   if (!iosHint()) return "";
   const has = db.history.length || db.routines.length || db.body.w.length;
   return `<div class="tcard note"><h3>Tipp fürs iPhone: App auf den Home-Bildschirm legen</h3>
-    <p class="small" style="margin:0 0 6px">Safari kann die gespeicherten Daten einer Webseite löschen, wenn du sie etwa eine Woche lang nicht öffnest. Bei einer App auf dem Home-Bildschirm passiert das nicht. Außerdem öffnet sie sich ohne Adressleiste.</p>
+    <p class="small" style="margin:0 0 6px">${IOS_BROWSER} kann die gespeicherten Daten einer Webseite löschen, wenn du sie etwa eine Woche lang nicht öffnest. Bei einer App auf dem Home-Bildschirm passiert das nicht. Außerdem öffnet sie sich ohne Adressleiste.</p>
     <p class="small" style="margin:0 0 6px"><b>Wichtig:</b> Die App auf dem Home-Bildschirm hat einen eigenen Speicher und startet leer.${has ? " So ziehen deine Daten mit um:" : ""}</p>
-    <ol class="small howto">${has ? "<li>Hier auf „Sicherung speichern“ tippen und die Datei sichern, zum Beispiel „In Dateien sichern“.</li>" : ""}<li>In Safari auf das Teilen-Symbol tippen: das Quadrat mit dem Pfeil nach oben. Bei neueren iPhones zuerst auf „…“ tippen.</li><li>„Zum Home-Bildschirm“ wählen. Falls es fehlt, steht es unter „Mehr“.</li><li>Die App über das neue Symbol öffnen${has ? " und unter „Plan“ ganz unten auf „Sicherung laden“ tippen" : ""}.</li></ol>
+    <ol class="small howto">${has ? "<li>Hier auf „Sicherung speichern“ tippen und die Datei sichern, zum Beispiel „In Dateien sichern“.</li>" : ""}${INSTALL[installMine()][1].map((x) => `<li>${x}</li>`).join("")}<li>Die App über das neue Symbol öffnen${has ? " und unter „Plan“ ganz unten auf „Sicherung laden“ tippen" : ""}.</li></ol>
     <div class="btns">${has ? '<button class="btn pri sm" data-act="export">Sicherung speichern</button>' : ""}<button class="btn sm" data-act="iosHintOff">Hinweis ausblenden</button></div></div>`;
 }
 /* Begrüßung für neue Nutzer (Link bekommen): was die App kann, wo die Daten liegen, wie man sie als App installiert.
@@ -1889,12 +1927,11 @@ function iosCard() {
 let installEvt = null;
 const welcomeDue = () => !DESKTOP && store.get("kh.welcome") !== "off" && !db.history.length && !db.routines.length;
 window.addEventListener("beforeinstallprompt", (ev) => {
-  if (!welcomeDue()) return; /* sonst zeigt der Browser seinen eigenen Hinweis */
-  ev.preventDefault();
+  ev.preventDefault(); /* eigener Knopf in der Begrüßung und unter „Plan“ statt des Browser-Hinweises */
   installEvt = ev;
-  if (tool.mode === "heute") renderTool();
+  if (tool.mode === "heute" || tool.mode === "plan") renderTool();
 });
-window.addEventListener("appinstalled", () => { installEvt = null; toast("App installiert"); if (tool.mode === "heute") renderTool(); });
+window.addEventListener("appinstalled", () => { installEvt = null; toast("App installiert"); if (tool.mode === "heute" || tool.mode === "plan") renderTool(); });
 async function installApp() {
   if (!installEvt) return;
   installEvt.prompt();
@@ -1906,8 +1943,7 @@ function welcomeCard() {
   if (!welcomeDue()) return "";
   const install = STANDALONE ? ""
     : installEvt ? `<p class="small" style="margin:0 0 10px"><b>Als App nutzen:</b> Dann öffnet sie sich ohne Adressleiste und auch ohne Internet.</p>`
-    : IOS ? `<p class="small" style="margin:0 0 10px"><b>Als App aufs iPhone:</b> In Safari auf das Teilen-Symbol tippen (Quadrat mit Pfeil nach oben), dann „Zum Home-Bildschirm“. Mach das am besten gleich zu Beginn: Die App dort hat einen eigenen Speicher und startet leer.</p>`
-    : `<p class="small" style="margin:0 0 10px"><b>Als App nutzen:</b> Im Menü des Browsers (⋮ oder …) „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen. Dann öffnet sie sich ohne Adressleiste und auch ohne Internet.</p>`;
+    : `<p class="small" style="margin:0 0 8px"><b>Als App nutzen:</b> Dann öffnet sie sich ohne Adressleiste und auch ohne Internet.${IOS ? " Mach das am besten gleich zu Beginn: Die App auf dem Home-Bildschirm hat einen eigenen Speicher und startet leer." : ""}</p>${installGuide()}`;
   return `<div class="tcard welcome"><span class="kicker">Willkommen</span><h3>Dein Training mit Kurzhanteln</h3>
     <ul class="small welcomelist">
       <li><b>${EX.length} Übungen</b> mit bewegter 3D-Figur, Tipps zur Ausführung und Videos</li>
@@ -2028,6 +2064,8 @@ function viewPlan() {
       : `<p class="small" style="margin:0 0 10px"><b>Letzte Sicherung:</b> ${db.backupAt ? esc(dateText(db.backupAt)) : "noch keine"}</p>`}
       ${IOS && !STANDALONE ? `<p class="small" style="margin:0 0 10px">Auf dem iPhone: Leg die App am besten auf den Home-Bildschirm. Sonst kann Safari die Daten löschen, wenn du die Seite etwa eine Woche nicht öffnest. Die App dort hat einen eigenen Speicher: erst hier sichern, dann dort laden.</p>` : ""}
       <div class="btns">${DESKTOP ? '<button class="btn sm" data-act="backupFolder">Sicherungsordner öffnen</button>' : ""}<button class="btn sm" data-act="export">Sicherung speichern</button><button class="btn sm" data-act="import">Sicherung laden</button><input type="file" id="importFile" accept="application/json,.json" hidden></div></div>
+    ${DESKTOP || STANDALONE ? "" : `<div class="tcard"><h3>Als App aufs Handy</h3><p class="small muted" style="margin:0 0 10px">Dann öffnet sie sich ohne Adressleiste wie eine normale App und funktioniert auch ohne Internet.</p>
+      ${installEvt ? '<div class="btns" style="margin:0 0 10px"><button class="btn pri sm" data-act="install">Jetzt installieren</button></div>' : ""}${installGuide()}</div>`}
     ${DESKTOP ? "" : `<div class="tcard"><h3>App weiterempfehlen</h3><p class="small muted" style="margin:0 0 10px">Schick den Link an Freunde. Jeder hat seine eigenen Daten, nichts wird geteilt.</p><button class="btn sm" data-act="share">Link teilen</button></div>`}
     <p class="small muted appver">Kurzhantel${appVer ? " " + esc(appVer) : ""} · Stand ${APP_STAND}</p>`;
 }
