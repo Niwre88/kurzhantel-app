@@ -1,5 +1,5 @@
 // Offline-Speicher der App. Mit Internet kommt immer die neueste Version, ohne Internet die gespeicherte.
-const CACHE = "kurzhantel-v27";
+const CACHE = "kurzhantel-v29";
 const FILES = ["./", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./anim3d.js", "./figure.glb", "./body_base.jpg", "./body_normal.jpg", "./eye.jpg"];
 const WAIT_MS = 3000; // bei schlechtem Netz nicht lange warten, wenn eine gespeicherte Version da ist
 
